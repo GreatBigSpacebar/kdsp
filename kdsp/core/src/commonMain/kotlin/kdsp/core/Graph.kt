@@ -1,0 +1,171 @@
+package kdsp.core
+
+/**
+ * Deterministic parameter ID derived from the string key (FNV-1a 32-bit hash).
+ * Parameter IDs never depend on declaration order so saved DAW projects remain compatible.
+ */
+fun parameterIdFromKey(key: String): UInt {
+    var hash = 0x811c9dc5u
+    for (byte in key.encodeToByteArray()) {
+        hash = hash xor (byte.toUInt() and 0xFFu)
+        hash *= 0x01000193u
+    }
+    return hash
+}
+
+/**
+ * Definition of a float plugin parameter.
+ */
+data class ParameterDef(
+    val key: String,
+    val min: Float,
+    val max: Float,
+    val default: Float,
+    val id: UInt = parameterIdFromKey(key),
+)
+
+/**
+ * Duration in milliseconds for delay times.
+ */
+data class Milliseconds(val value: Float)
+
+val Int.ms: Milliseconds get() = Milliseconds(this.toFloat())
+val Float.ms: Milliseconds get() = Milliseconds(this)
+
+/**
+ * Immutable DSP graph node.
+ */
+sealed interface Signal {
+    data object Input : Signal
+    data class Param(val key: String) : Signal
+    data class Const(val value: Float) : Signal
+    data class Add(val left: Signal, val right: Signal) : Signal
+    data class Multiply(val left: Signal, val right: Signal) : Signal
+    data class Gain(val input: Signal, val amount: Signal) : Signal
+    data class Mix(val dry: Signal, val wet: Signal, val amount: Signal) : Signal
+    data class Clip(val input: Signal, val min: Float, val max: Float) : Signal
+    data class Lowpass(val input: Signal, val cutoff: Signal) : Signal
+    data class Delay(val input: Signal, val timeMs: Float, val feedback: Signal) : Signal
+}
+
+/**
+ * Validated, immutable description of a kdsp audio plugin.
+ */
+data class PluginGraph(
+    val id: String,
+    val name: String,
+    val parameters: List<ParameterDef>,
+    val output: Signal,
+) {
+    /**
+     * Validates this graph and throws [GraphValidationException] with all issues if invalid.
+     */
+    fun validate(): PluginGraph {
+        val errors = collectValidationErrors()
+        if (errors.isNotEmpty()) {
+            throw GraphValidationException(errors)
+        }
+        return this
+    }
+
+    /**
+     * Returns all validation errors found in this graph, or an empty list if valid.
+     */
+    fun collectValidationErrors(): List<String> {
+        val errors = mutableListOf<String>()
+
+        if (id.isBlank()) {
+            errors += "Plugin id must not be blank."
+        }
+        if (name.isBlank()) {
+            errors += "Plugin name must not be blank."
+        }
+
+        val seenKeys = mutableSetOf<String>()
+        val seenIds = mutableMapOf<UInt, String>()
+        for (p in parameters) {
+            if (p.key.isBlank()) {
+                errors += "Parameter key must not be blank."
+                continue
+            }
+            if (!seenKeys.add(p.key)) {
+                errors += "Duplicate parameter key: '${p.key}'."
+            }
+            val prevKey = seenIds.put(p.id, p.key)
+            if (prevKey != null && prevKey != p.key) {
+                errors += "Parameter ID hash collision between '$prevKey' and '${p.key}'."
+            }
+            if (!p.min.isFinite() || !p.max.isFinite() || !p.default.isFinite()) {
+                errors += "Parameter '${p.key}' must have finite min, max, and default values."
+            } else {
+                if (p.min >= p.max) {
+                    errors += "Parameter '${p.key}' min (${p.min}) must be less than max (${p.max})."
+                }
+                if (p.default < p.min || p.default > p.max) {
+                    errors += "Parameter '${p.key}' default (${p.default}) must be within ${p.min}..${p.max}."
+                }
+            }
+        }
+
+        val visiting = mutableSetOf<Signal>()
+        val visited = mutableSetOf<Signal>()
+        fun walk(node: Signal) {
+            if (node in visited) return
+            if (!visiting.add(node)) {
+                errors += "Cycle detected in signal graph at node: $node."
+                return
+            }
+            when (node) {
+                Signal.Input -> Unit
+                is Signal.Const -> if (!node.value.isFinite()) {
+                    errors += "Constant signal value must be finite (got ${node.value})."
+                }
+                is Signal.Param -> if (node.key !in seenKeys) {
+                    errors += "Unknown parameter reference: '${node.key}'."
+                }
+                is Signal.Add -> {
+                    walk(node.left)
+                    walk(node.right)
+                }
+                is Signal.Multiply -> {
+                    walk(node.left)
+                    walk(node.right)
+                }
+                is Signal.Gain -> {
+                    walk(node.input)
+                    walk(node.amount)
+                }
+                is Signal.Mix -> {
+                    walk(node.dry)
+                    walk(node.wet)
+                    walk(node.amount)
+                }
+                is Signal.Clip -> {
+                    if (!node.min.isFinite() || !node.max.isFinite() || node.min >= node.max) {
+                        errors += "Clip range must be finite with min < max (got ${node.min}..${node.max})."
+                    }
+                    walk(node.input)
+                }
+                is Signal.Lowpass -> {
+                    walk(node.input)
+                    walk(node.cutoff)
+                }
+                is Signal.Delay -> {
+                    if (!node.timeMs.isFinite() || node.timeMs <= 0f) {
+                        errors += "Delay timeMs must be finite and > 0 (got ${node.timeMs})."
+                    }
+                    walk(node.input)
+                    walk(node.feedback)
+                }
+            }
+            visiting.remove(node)
+            visited.add(node)
+        }
+        walk(output)
+
+        return errors
+    }
+}
+
+class GraphValidationException(val errors: List<String>) :
+    IllegalArgumentException("Invalid plugin graph:\n" + errors.joinToString("\n") { "- $it" })
