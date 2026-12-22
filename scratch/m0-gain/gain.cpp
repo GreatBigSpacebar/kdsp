@@ -116,6 +116,8 @@ static const clap_plugin_audio_ports_t s_audio_ports = {
     audio_ports_get,
 };
 
+static const char* s_features[] = { CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_STEREO, nullptr };
+
 static const clap_plugin_descriptor_t s_desc = {
     CLAP_VERSION,
     "com.example.kdsp.m0.gain",
@@ -126,7 +128,7 @@ static const clap_plugin_descriptor_t s_desc = {
     "",
     "0.1.0",
     "Milestone 0 handwritten CLAP gain plugin",
-    (const char*[]){ CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_STEREO, nullptr },
+    s_features,
 };
 
 static bool plugin_init(const clap_plugin_t*) { return true; }
