@@ -16,6 +16,10 @@ fun main(args: Array<String>) {
             input.lowpass(cutoff = tone)
                 .delay(time = 350.ms, feedback = feedback)
         )
+        ui(width = 320, height = 190) {
+            knob(tone, "Tone")
+            knob(feedback, "Feedback")
+        }
     }
 
     val outDir = File(args.firstOrNull() ?: "build/kdsp/src")

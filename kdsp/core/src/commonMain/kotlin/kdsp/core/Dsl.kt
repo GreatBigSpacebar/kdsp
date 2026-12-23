@@ -1,6 +1,20 @@
 package kdsp.core
 
 /**
+ * DSL scope for defining a plugin's custom UI.
+ */
+class UiBuilder {
+    private val controls = mutableListOf<UiControl>()
+
+    fun knob(param: Signal.Param, label: String = param.key) {
+        controls += UiControl(paramKey = param.key, label = label)
+    }
+
+    internal fun build(width: Int, height: Int): UiSpec =
+        UiSpec(width = width, height = height, controls = controls.toList())
+}
+
+/**
  * DSL scope for defining a kdsp plugin graph.
  */
 class PluginBuilder(
@@ -9,6 +23,7 @@ class PluginBuilder(
 ) {
     private val parameters = mutableListOf<ParameterDef>()
     private var outputSignal: Signal? = null
+    private var uiSpec: UiSpec? = null
 
     val input: Signal = Signal.Input
 
@@ -49,6 +64,12 @@ class PluginBuilder(
     fun Signal.delay(time: Milliseconds, feedback: Float): Signal =
         Signal.Delay(this, time.value, Signal.Const(feedback))
 
+    fun ui(width: Int = 360, height: Int = 200, block: UiBuilder.() -> Unit) {
+        val builder = UiBuilder()
+        builder.block()
+        uiSpec = builder.build(width, height)
+    }
+
     fun output(signal: Signal) {
         outputSignal = signal
     }
@@ -60,6 +81,7 @@ class PluginBuilder(
             name = name,
             parameters = parameters.toList(),
             output = out,
+            ui = uiSpec,
         ).validate()
     }
 }

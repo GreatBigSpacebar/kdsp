@@ -49,6 +49,23 @@ sealed interface Signal {
 }
 
 /**
+ * Optional custom UI control bound to a parameter.
+ */
+data class UiControl(
+    val paramKey: String,
+    val label: String,
+)
+
+/**
+ * Optional custom UI specification for a plugin.
+ */
+data class UiSpec(
+    val width: Int = 360,
+    val height: Int = 200,
+    val controls: List<UiControl> = emptyList(),
+)
+
+/**
  * Validated, immutable description of a kdsp audio plugin.
  */
 data class PluginGraph(
@@ -56,6 +73,7 @@ data class PluginGraph(
     val name: String,
     val parameters: List<ParameterDef>,
     val output: Signal,
+    val ui: UiSpec? = null,
 ) {
     /**
      * Validates this graph and throws [GraphValidationException] with all issues if invalid.
@@ -162,6 +180,17 @@ data class PluginGraph(
             visited.add(node)
         }
         walk(output)
+
+        ui?.let { spec ->
+            if (spec.width <= 0 || spec.height <= 0) {
+                errors += "UI dimensions must be positive (got ${spec.width}x${spec.height})."
+            }
+            for (ctrl in spec.controls) {
+                if (ctrl.paramKey !in seenKeys) {
+                    errors += "UI control references unknown parameter: '${ctrl.paramKey}'."
+                }
+            }
+        }
 
         return errors
     }

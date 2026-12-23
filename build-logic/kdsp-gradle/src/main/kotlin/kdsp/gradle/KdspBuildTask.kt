@@ -3,6 +3,7 @@ package kdsp.gradle
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 import java.io.File
@@ -16,7 +17,7 @@ abstract class KdspBuildTask : DefaultTask() {
     @get:InputDirectory
     abstract val srcDir: DirectoryProperty
 
-    @get:OutputDirectory
+    @get:Internal
     abstract val cmakeBuildDir: DirectoryProperty
 
     @get:OutputDirectory
@@ -72,7 +73,13 @@ abstract class KdspBuildTask : DefaultTask() {
     }
 
     private fun runCommand(cmd: List<String>, label: String) {
-        val proc = ProcessBuilder(cmd).inheritIO().start()
+        val proc = ProcessBuilder(cmd)
+            .redirectErrorStream(true)
+            .start()
+        proc.outputStream.close()
+        proc.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { logger.lifecycle(it) }
+        }
         val code = proc.waitFor()
         if (code != 0) {
             error("$label failed with exit code $code")
