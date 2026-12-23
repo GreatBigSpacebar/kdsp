@@ -2,6 +2,13 @@
 
 A stereo filtered echo with a `tone` lowpass filter, `350.ms` delay with `feedback`, and a custom Win32 knob UI.
 
+```mermaid
+flowchart LR
+    In["Stereo Input"] --> LP["One-Pole Lowpass (cutoff = tone)"]
+    LP --> DL["Stereo Delay (350ms, feedback)"]
+    DL --> Out["Stereo Output"]
+```
+
 ```kotlin
 package examples.echo
 

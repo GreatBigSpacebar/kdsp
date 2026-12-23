@@ -7,12 +7,15 @@
                  start-page="Welcome.md">
 
     <toc-element topic="Welcome.md"/>
+    <toc-element topic="inside-kdsp.md"/>
     <toc-element toc-title="Tutorials">
         <toc-element topic="getting-started.md"/>
         <toc-element topic="first-plugin.md"/>
+        <toc-element topic="dsl-guide.md"/>
         <toc-element topic="packaging-and-daw.md"/>
     </toc-element>
     <toc-element toc-title="API Reference">
+        <toc-element topic="dsl-reference.md"/>
         <toc-element topic="api-core-dsl.md"/>
         <toc-element topic="api-codegen.md"/>
         <toc-element topic="api-cli-gradle.md"/>
@@ -21,4 +24,6 @@
         <toc-element topic="example-gain.md"/>
         <toc-element topic="example-echo.md"/>
     </toc-element>
+    <toc-element topic="changelog.md"/>
+    <toc-element topic="roadmap.md"/>
 </instance-profile>
