@@ -7,7 +7,7 @@ kdsp create my-gain
 cd my-gain
 ```
 
-`kdsp create` generates a standalone Gradle project with:
+`kdsp create` generates a standalone Gradle project configured with `dev.kdsp.plugin:0.1.0-SNAPSHOT`:
 - `settings.gradle.kts` & `build.gradle.kts` (configured with `dev.kdsp.plugin`)
 - `gradlew` / `gradlew.bat`
 - `src/main/kotlin/mygain/Main.kt`
@@ -50,3 +50,11 @@ Built outputs are collected in `build/kdsp/out/`:
 - `my-gain.clap`
 - `my-gain.vst3`
 - `my-gain.exe` (standalone)
+
+## 4. Package an Installer Wizard
+
+```powershell
+kdsp package
+```
+
+Outputs a Windows installer wizard in `build/kdsp/installer/my-gain-0.1.0-Setup.exe`.

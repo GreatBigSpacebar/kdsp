@@ -5,6 +5,9 @@ plugins {
     application
 }
 
+group = "dev.kdsp"
+version = "0.1.0-SNAPSHOT"
+
 application {
     applicationName = "kdsp"
     mainClass.set("kdsp.cli.MainKt")

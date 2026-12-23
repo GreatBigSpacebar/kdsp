@@ -1,6 +1,6 @@
 # `kdsp` DSL Guide
 
-Learn how to design, compose, debug, and evolve audio plugins using the `kdsp` Kotlin DSL. For exact signatures and validation rules, see the [DSL Reference](dsl-reference.md).
+Learn how to design, compose, debug, and evolve audio plugins using the `kdsp` Kotlin DSL (version `0.1.0-SNAPSHOT`). For exact signatures and validation rules, see the [DSL Reference](dsl-reference.md).
 
 ---
 

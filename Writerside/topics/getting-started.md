@@ -1,14 +1,14 @@
 # Getting Started
 
-This guide walks through installing the Windows C++ toolchain required by KDsp.
+This guide walks through setting up the Windows C++ toolchain required by KDsp (target version `0.1.0-SNAPSHOT`).
 
 ## Prerequisites
 
 - **OS:** 64-bit Windows 10/11
 - **JDK:** Java 18+ (managed automatically by Gradle toolchains or installed locally)
-- **CMake** (3.21+)
-- **Visual Studio 2022 Build Tools** (Desktop development with C++ / MSVC x64)
-- **Inno Setup 6** (optional, required for `kdsp package`)
+- **CMake:** Version 3.21 or higher
+- **Visual Studio 2022 Build Tools:** Desktop development with C++ (MSVC x64 compiler and toolset)
+- **Inno Setup 6:** (Optional; required for `kdsp package` and `packageCli` installer builds)
 
 ## Checking Your Environment
 
@@ -44,3 +44,7 @@ winget install --id Kitware.CMake -e
 winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 winget install --id JRSoftware.InnoSetup -e
 ```
+
+## Governance & Versioning
+
+Before contributing, please review [`CONTRIBUTING.md`](https://github.com/imayprojects/VSTBuilder/blob/main/CONTRIBUTING.md) and [`ROADMAP.md`](https://github.com/imayprojects/VSTBuilder/blob/main/ROADMAP.md) for our **Sanitary Versioning Policy** and sprint-ordered milestone plan.

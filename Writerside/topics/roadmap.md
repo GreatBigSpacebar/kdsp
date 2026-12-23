@@ -1,21 +1,18 @@
 # Roadmap
 
-**VSTBuilder & kdsp** is currently in the **incubating prototype** phase (`0.1.0-SNAPSHOT`).
+This document summarizes the active and planned version targets for **VSTBuilder & kdsp** in alignment with our **Sanitary Versioning Policy** (see [`CONTRIBUTING.md`](https://github.com/imayprojects/VSTBuilder/blob/main/CONTRIBUTING.md) and [`ROADMAP.md`](https://github.com/imayprojects/VSTBuilder/blob/main/ROADMAP.md)).
 
-## Completed (Milestones 0–7)
+## Active Target Version: `0.1.0-SNAPSHOT` — Phase 0: Compiler Trustworthiness & Safety Net
 
-- [x] **M0**: Handwritten CLAP/VST3 gain plugin verified in FL Studio.
-- [x] **M1**: KMP/JVM module layout (`kdsp/core`, `kdsp/codegen`, `kdsp/cli`, `build-logic/kdsp-gradle`, `examples/`).
-- [x] **M2**: `kdsp/core` DSL, graph validation, and unit tests.
-- [x] **M3**: `kdsp/codegen` C++17 & CMake generator + snapshot tests.
-- [x] **M4**: `kdspExport`, `kdspBuild`, and `kdspPackage` Gradle tasks.
-- [x] **M5**: `lowpass`, `delay`, `add`, `mix`, `clip`, `CLAP_EXT_TAIL`, and standalone `.exe` wrapper.
-- [x] **M6**: `kdsp` CLI (`doctor`, `init`, `create`, `build`, `package`, `run`, `validate`) + Maven Local publishing.
-- [x] **M7 (Stretch)**: `ui { }` DSL with Win32 `CLAP_EXT_GUI` rotary knobs (bridged to VST3).
+- **Sprint 0.1.1**: Shared-Node Double-Evaluation Fix & Local Variable Emission (`f + f` bug fix).
+- **Sprint 0.1.2**: Versioned Binary State Format (`KDSP` magic + `(id, value)` pairs) & Parameter Identity Integrity.
+- **Sprint 0.1.3**: Thread Safety (SPSC ring buffer & atomic base values) & Win32 GUI Window Class Isolation.
+- **Sprint 0.1.4**: Dynamic Version Properties (`versions.properties` in CMake output) & String Escaping Verification.
 
-## Planned (Post-Prototype)
+## Planned Future Versions
 
-- **Audio & Validator CI**: Run offline impulse/sine DSP tests, `clap-validator`, and `pluginval` in CI.
-- **Versions Integration**: Read `kdsp/versions.properties` dynamically in `CppGenerator.generateCMakeLists()`.
-- **Visual Node Editor (`desktopApp` / `shared`)**: Compose Multiplatform desktop UI wrapping `kdsp/core` and `kdsp/codegen`.
-- **Expanded DSP & Targets**: Instruments/MIDI, presets, macOS/Linux builds, and installer code signing.
+- **`0.2.0-SNAPSHOT`**: MVP Graph Document, KernelIR & Sidechain Engine (Parallel-filter ducker, `GraphDocument` JSON, `KernelIR`, `sidechainIn`, `manifest.lock.json`).
+- **`0.3.0-SNAPSHOT`**: Ktor-Inspired Modular DSL & Custom Component SPI (`install(...)` features, `module { }` scopes, `CustomNode` SPI, SVF filter).
+- **`0.4.0-SNAPSHOT`**: VSTBuilder Desktop Editor & Round-Trip Tooling (Compose Multiplatform node canvas, inspector, Export View, `kdspDescribe`).
+- **`0.5.0-SNAPSHOT`**: Advanced DSP, Polyphonic MIDI & Multi-Platform (Instruments, macros, formulas, macOS/Linux).
+- **`1.0.0`**: Production Stable Release & Code Signing.
