@@ -86,6 +86,7 @@ data class PluginGraph(
     val parameters: List<ParameterDef>,
     val output: Signal,
     val ui: UiSpec? = null,
+    val metadata: Map<String, Any> = emptyMap(),
 ) {
     /**
      * Validates this graph and throws [GraphValidationException] with all issues if invalid.

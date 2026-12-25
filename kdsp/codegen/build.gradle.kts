@@ -12,6 +12,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":kdsp:core"))
+            implementation(project(":kdsp:ui"))
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

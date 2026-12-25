@@ -3,6 +3,8 @@ package kdsp.codegen
 import kdsp.core.DspComponent
 import kdsp.core.PluginGraph
 import kdsp.core.Signal
+import kdsp.ui.LayoutNode
+import kdsp.ui.LayoutSpec
 
 /**
  * Generates C++17 CLAP plugin source code and CMakeLists.txt from a validated [PluginGraph].
@@ -218,10 +220,43 @@ object CppGenerator {
         val vectorInclude = if (usesDelay) "#include <vector>\n" else ""
         val customIncludeBlock = customIncludes.joinToString("\n") { "#include $it" }
             .let { if (it.isEmpty()) "" else "$it\n" }
+        val layoutSpec = validated.metadata["kdsp.layout"] as? LayoutSpec
         val uiSpec = validated.ui
-        val hasUi = uiSpec != null
+        val hasUi = uiSpec != null || layoutSpec != null
         val uiInclude = if (hasUi) "#ifdef _WIN32\n#ifndef NOMINMAX\n#define NOMINMAX\n#endif\n#include <windows.h>\n#include <atomic>\n#endif\n" else ""
-        val uiControlsBlock = if (uiSpec != null) {
+        val uiControlsBlock = if (layoutSpec != null) {
+            val controlEntries = mutableListOf<String>()
+            fun collectControls(node: LayoutNode) {
+                when (node) {
+                    is LayoutNode.Row -> node.children.forEach(::collectControls)
+                    is LayoutNode.Column -> node.children.forEach(::collectControls)
+                    is LayoutNode.Box -> node.children.forEach(::collectControls)
+                    is LayoutNode.Knob -> {
+                        val idx = paramIndexByKey[node.paramKey] ?: 0
+                        controlEntries += """    { $idx, "${node.label}" },"""
+                    }
+                    is LayoutNode.Slider -> {
+                        val idx = paramIndexByKey[node.paramKey] ?: 0
+                        controlEntries += """    { $idx, "${node.label}" },"""
+                    }
+                    is LayoutNode.Meter, is LayoutNode.Canvas -> Unit
+                }
+            }
+            collectControls(layoutSpec.root)
+            val ctrlEntries = controlEntries.joinToString("\n")
+            """
+            |struct KdspUiControl {
+            |    int param_index;
+            |    const char* label;
+            |};
+            |static constexpr int kUiWidth = ${layoutSpec.width};
+            |static constexpr int kUiHeight = ${layoutSpec.height};
+            |static constexpr int kUiControlCount = ${controlEntries.size};
+            |static constexpr KdspUiControl kUiControls[kUiControlCount > 0 ? kUiControlCount : 1] = {
+            |$ctrlEntries
+            |};
+            """.trimMargin()
+        } else if (uiSpec != null) {
             val ctrlEntries = uiSpec.controls.joinToString("\n") { c ->
                 val idx = paramIndexByKey.getValue(c.paramKey)
                 """    { $idx, "${c.label}" },"""

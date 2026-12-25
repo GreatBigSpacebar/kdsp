@@ -3,6 +3,7 @@ package kdsp.codegen
 import kdsp.core.BiquadType
 import kdsp.core.ms
 import kdsp.core.plugin
+import kdsp.ui.*
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -90,5 +91,26 @@ class CppGeneratorTest {
         assertTrue(cpp.contains("struct KdspFractionalDelay"))
         assertTrue(cpp.contains("comp_0.process"))
         assertTrue(cpp.contains("comp_1.process"))
+    }
+
+    @Test
+    fun generatesPluginCppWithKdspUiLayout() {
+        val layoutPlugin = kdsp.ui.plugin(id = "com.example.layoutplugin", name = "LayoutPlugin") {
+            val gain = param("gain", 0f..2f, default = 1f)
+            layout(width = 400, height = 250) {
+                column {
+                    row {
+                        knob(gain, "Gain")
+                    }
+                }
+            }
+            output(input.gain(gain))
+        }
+
+        val cpp = CppGenerator.generatePluginCpp(layoutPlugin)
+        assertTrue(cpp.contains("class LayoutPluginPlugin"))
+        assertTrue(cpp.contains("CLAP_EXT_GUI"))
+        assertTrue(cpp.contains("static constexpr int kUiWidth = 400;"))
+        assertTrue(cpp.contains("static constexpr int kUiHeight = 250;"))
     }
 }
