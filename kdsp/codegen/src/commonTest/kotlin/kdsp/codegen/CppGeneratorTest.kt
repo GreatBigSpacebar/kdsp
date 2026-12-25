@@ -49,6 +49,9 @@ class CppGeneratorTest {
         assertTrue(cpp.contains("CLAP_EXT_TAIL"))
         assertTrue(cpp.contains("CLAP_EXT_GUI"))
         assertTrue(cpp.contains("kdsp_wnd_proc"))
+        assertTrue(cpp.contains("gui_can_resize(const clap_plugin_t*) { return true; }"))
+        assertTrue(cpp.contains("hints->can_resize_horizontally = true;"))
+        assertTrue(cpp.contains("case WM_SIZE:"))
 
         val cmake = CppGenerator.generateCMakeLists(echoPlugin)
         assertTrue(cmake.contains("target_add_standalone_wrapper"))

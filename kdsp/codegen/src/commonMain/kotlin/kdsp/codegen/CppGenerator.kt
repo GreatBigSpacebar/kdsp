@@ -473,25 +473,49 @@ ${if (usesSidechain) """            |            float side_l_sample = (side_l !
             |    auto* plug = reinterpret_cast<$className*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
             |    if (!plug) return DefWindowProcW(hwnd, msg, wp, lp);
             |    switch (msg) {
+            |    case WM_SIZE: {
+            |        InvalidateRect(hwnd, nullptr, FALSE);
+            |        return 0;
+            |    }
             |    case WM_PAINT: {
             |        PAINTSTRUCT ps;
             |        HDC hdc = BeginPaint(hwnd, &ps);
             |        RECT rc;
             |        GetClientRect(hwnd, &rc);
+            |        int client_w = std::max(1, static_cast<int>(rc.right - rc.left));
+            |        int client_h = std::max(1, static_cast<int>(rc.bottom - rc.top));
+            |        double scale_x = static_cast<double>(client_w) / static_cast<double>(kUiWidth);
+            |        double scale_y = static_cast<double>(client_h) / static_cast<double>(kUiHeight);
+            |        double scale = std::min(scale_x, scale_y);
+            |        auto sx = [&](double v) { return static_cast<int>(std::lround(v * scale_x)); };
+            |        auto sy = [&](double v) { return static_cast<int>(std::lround(v * scale_y)); };
+            |        auto sc = [&](double v) { return std::max(1, static_cast<int>(std::lround(v * scale))); };
             |        HBRUSH bg = CreateSolidBrush(RGB(26, 28, 34));
             |        FillRect(hdc, &rc, bg);
             |        DeleteObject(bg);
             |        SetBkMode(hdc, TRANSPARENT);
             |        SetTextColor(hdc, RGB(230, 234, 240));
-            |        TextOutA(hdc, 14, 12, "${validated.name}", static_cast<int>(std::strlen("${validated.name}")));
+            |        HFONT titleFont = CreateFontA(-sc(15.0), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            |            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+            |        HGDIOBJ oldFont = SelectObject(hdc, titleFont);
+            |        TextOutA(hdc, sx(14.0), sy(12.0), "${validated.name}", static_cast<int>(std::strlen("${validated.name}")));
+            |        SelectObject(hdc, oldFont);
+            |        DeleteObject(titleFont);
             |        if (kUiControlCount > 0) {
-            |            int col_w = (rc.right - 24) / kUiControlCount;
+            |            HFONT ctrlFont = CreateFontA(-sc(13.0), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            |                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+            |            oldFont = SelectObject(hdc, ctrlFont);
+            |            int margin_x = sx(12.0);
+            |            int col_w = std::max(1, (client_w - 2 * margin_x) / kUiControlCount);
+            |            int pen_w = std::max(1, sc(3.0));
+            |            int r = std::max(8, sc(28.0));
+            |            int cy = sy(92.0);
+            |            int lbl_half_w = std::max(24, col_w / 2 - 4);
+            |            int lbl_h = std::max(12, sc(18.0));
             |            for (int c = 0; c < kUiControlCount; ++c) {
             |                int pidx = kUiControls[c].param_index;
-            |                int cx = 12 + c * col_w + col_w / 2;
-            |                int cy = 92;
-            |                int r = 28;
-            |                HPEN ring = CreatePen(PS_SOLID, 3, RGB(70, 76, 90));
+            |                int cx = margin_x + c * col_w + col_w / 2;
+            |                HPEN ring = CreatePen(PS_SOLID, pen_w, RGB(70, 76, 90));
             |                HGDIOBJ oldPen = SelectObject(hdc, ring);
             |                HGDIOBJ oldBrush = SelectObject(hdc, GetStockObject(NULL_BRUSH));
             |                Ellipse(hdc, cx - r, cy - r, cx + r, cy + r);
@@ -501,21 +525,25 @@ ${if (usesSidechain) """            |            float side_l_sample = (side_l !
             |                float norm = (plug->params[pidx] - kParams[pidx].min_value) /
             |                    std::max(1e-6f, kParams[pidx].max_value - kParams[pidx].min_value);
             |                double ang = (2.3561945 - norm * 4.712389);
-            |                int ix = cx + static_cast<int>(std::cos(ang) * (r - 6));
-            |                int iy = cy - static_cast<int>(std::sin(ang) * (r - 6));
-            |                HPEN ptr = CreatePen(PS_SOLID, 3, RGB(96, 175, 255));
+            |                int ptr_r = std::max(4, r - sc(6.0));
+            |                int ix = cx + static_cast<int>(std::cos(ang) * ptr_r);
+            |                int iy = cy - static_cast<int>(std::sin(ang) * ptr_r);
+            |                HPEN ptr = CreatePen(PS_SOLID, pen_w, RGB(96, 175, 255));
             |                oldPen = SelectObject(hdc, ptr);
             |                MoveToEx(hdc, cx, cy, nullptr);
             |                LineTo(hdc, ix, iy);
             |                SelectObject(hdc, oldPen);
             |                DeleteObject(ptr);
-            |                RECT lblRc{ cx - 50, cy + r + 8, cx + 50, cy + r + 26 };
+            |                int lbl_top = cy + r + sc(8.0);
+            |                RECT lblRc{ cx - lbl_half_w, lbl_top, cx + lbl_half_w, lbl_top + lbl_h };
             |                DrawTextA(hdc, kUiControls[c].label, -1, &lblRc, DT_CENTER | DT_SINGLELINE);
             |                char valBuf[32];
             |                std::snprintf(valBuf, sizeof(valBuf), "%.2f", plug->params[pidx]);
-            |                RECT valRc{ cx - 50, cy + r + 26, cx + 50, cy + r + 44 };
+            |                RECT valRc{ cx - lbl_half_w, lbl_top + lbl_h, cx + lbl_half_w, lbl_top + 2 * lbl_h };
             |                DrawTextA(hdc, valBuf, -1, &valRc, DT_CENTER | DT_SINGLELINE);
             |            }
+            |            SelectObject(hdc, oldFont);
+            |            DeleteObject(ctrlFont);
             |        }
             |        EndPaint(hwnd, &ps);
             |        return 0;
@@ -526,8 +554,11 @@ ${if (usesSidechain) """            |            float side_l_sample = (side_l !
             |        int y = static_cast<short>(HIWORD(lp));
             |        RECT rc;
             |        GetClientRect(hwnd, &rc);
-            |        int col_w = (rc.right - 24) / kUiControlCount;
-            |        int c = std::clamp((x - 12) / std::max(1, col_w), 0, kUiControlCount - 1);
+            |        int client_w = std::max(1, static_cast<int>(rc.right - rc.left));
+            |        double scale_x = static_cast<double>(client_w) / static_cast<double>(kUiWidth);
+            |        int margin_x = static_cast<int>(std::lround(12.0 * scale_x));
+            |        int col_w = std::max(1, (client_w - 2 * margin_x) / kUiControlCount);
+            |        int c = std::clamp((x - margin_x) / col_w, 0, kUiControlCount - 1);
             |        plug->drag_ctrl = c;
             |        plug->drag_start_y = y;
             |        plug->drag_start_val = plug->params[kUiControls[c].param_index];
@@ -537,9 +568,14 @@ ${if (usesSidechain) """            |            float side_l_sample = (side_l !
             |    case WM_MOUSEMOVE: {
             |        if (plug->drag_ctrl >= 0) {
             |            int y = static_cast<short>(HIWORD(lp));
+            |            RECT rc;
+            |            GetClientRect(hwnd, &rc);
+            |            int client_h = std::max(1, static_cast<int>(rc.bottom - rc.top));
+            |            double scale_y = static_cast<double>(client_h) / static_cast<double>(kUiHeight);
+            |            float drag_range = std::max(40.0f, static_cast<float>(140.0 * scale_y));
             |            int pidx = kUiControls[plug->drag_ctrl].param_index;
             |            float span = kParams[pidx].max_value - kParams[pidx].min_value;
-            |            float delta = static_cast<float>(plug->drag_start_y - y) / 140.0f * span;
+            |            float delta = static_cast<float>(plug->drag_start_y - y) / drag_range * span;
             |            plug->params[pidx] = std::clamp(plug->drag_start_val + delta, kParams[pidx].min_value, kParams[pidx].max_value);
             |            plug->ui_dirty[pidx].store(true);
             |            InvalidateRect(hwnd, nullptr, FALSE);
@@ -585,15 +621,44 @@ ${if (usesSidechain) """            |            float side_l_sample = (side_l !
             |    if (plug->hwnd) { DestroyWindow(plug->hwnd); plug->hwnd = nullptr; }
             |}
             |static bool gui_set_scale(const clap_plugin_t*, double) { return true; }
-            |static bool gui_get_size(const clap_plugin_t*, uint32_t* w, uint32_t* h) {
+            |static bool gui_get_size(const clap_plugin_t* p, uint32_t* w, uint32_t* h) {
+            |    auto* plug = static_cast<$className*>(p->plugin_data);
+            |    if (plug && plug->hwnd) {
+            |        RECT rc;
+            |        if (GetClientRect(plug->hwnd, &rc)) {
+            |            *w = static_cast<uint32_t>(std::max<LONG>(1, rc.right - rc.left));
+            |            *h = static_cast<uint32_t>(std::max<LONG>(1, rc.bottom - rc.top));
+            |            return true;
+            |        }
+            |    }
             |    *w = kUiWidth; *h = kUiHeight; return true;
             |}
-            |static bool gui_can_resize(const clap_plugin_t*) { return false; }
-            |static bool gui_get_resize_hints(const clap_plugin_t*, clap_gui_resize_hints_t*) { return false; }
+            |static bool gui_can_resize(const clap_plugin_t*) { return true; }
+            |static bool gui_get_resize_hints(const clap_plugin_t*, clap_gui_resize_hints_t* hints) {
+            |    if (!hints) return false;
+            |    hints->can_resize_horizontally = true;
+            |    hints->can_resize_vertically = true;
+            |    hints->preserve_aspect_ratio = false;
+            |    hints->aspect_ratio_width = kUiWidth;
+            |    hints->aspect_ratio_height = kUiHeight;
+            |    return true;
+            |}
             |static bool gui_adjust_size(const clap_plugin_t*, uint32_t* w, uint32_t* h) {
-            |    *w = kUiWidth; *h = kUiHeight; return true;
+            |    if (w) *w = std::clamp(*w, 180u, 3840u);
+            |    if (h) *h = std::clamp(*h, 100u, 2160u);
+            |    return true;
             |}
-            |static bool gui_set_size(const clap_plugin_t*, uint32_t, uint32_t) { return true; }
+            |static bool gui_set_size(const clap_plugin_t* p, uint32_t w, uint32_t h) {
+            |    auto* plug = static_cast<$className*>(p->plugin_data);
+            |    uint32_t cw = std::clamp(w, 180u, 3840u);
+            |    uint32_t ch = std::clamp(h, 100u, 2160u);
+            |    if (plug && plug->hwnd) {
+            |        SetWindowPos(plug->hwnd, nullptr, 0, 0, static_cast<int>(cw), static_cast<int>(ch),
+            |            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            |        InvalidateRect(plug->hwnd, nullptr, FALSE);
+            |    }
+            |    return true;
+            |}
             |static bool gui_set_parent(const clap_plugin_t* p, const clap_window_t* window) {
             |    auto* plug = static_cast<$className*>(p->plugin_data);
             |    if (!plug->hwnd || !window || !window->win32) return false;
