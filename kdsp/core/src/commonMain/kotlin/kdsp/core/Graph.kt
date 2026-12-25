@@ -37,6 +37,7 @@ val Float.ms: Milliseconds get() = Milliseconds(this)
  */
 sealed interface Signal {
     data object Input : Signal
+    data object Sidechain : Signal
     data class Param(val key: String) : Signal
     data class Const(val value: Float) : Signal
     data class Add(val left: Signal, val right: Signal) : Signal
@@ -44,8 +45,19 @@ sealed interface Signal {
     data class Gain(val input: Signal, val amount: Signal) : Signal
     data class Mix(val dry: Signal, val wet: Signal, val amount: Signal) : Signal
     data class Clip(val input: Signal, val min: Float, val max: Float) : Signal
+    data class Abs(val input: Signal) : Signal
+    data class DbToLin(val input: Signal) : Signal
+    data class LinToDb(val input: Signal) : Signal
+    @Deprecated("Use Signal.CustomNode with LowpassComponent", level = DeprecationLevel.WARNING)
     data class Lowpass(val input: Signal, val cutoff: Signal) : Signal
+    @Deprecated("Use Signal.CustomNode with DelayComponent", level = DeprecationLevel.WARNING)
     data class Delay(val input: Signal, val timeMs: Float, val feedback: Signal) : Signal
+    data class CustomNode(
+        val component: DspComponent,
+        val audioInput: Signal,
+        val signalArgs: List<Signal> = emptyList(),
+        val config: Map<String, Any> = emptyMap(),
+    ) : Signal
 }
 
 /**
@@ -127,6 +139,8 @@ data class PluginGraph(
 
         val visiting = mutableSetOf<Signal>()
         val visited = mutableSetOf<Signal>()
+        val seenStructToId = mutableMapOf<String, String>()
+        val cppIdentRegex = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
         fun walk(node: Signal) {
             if (node in visited) return
             if (!visiting.add(node)) {
@@ -134,7 +148,7 @@ data class PluginGraph(
                 return
             }
             when (node) {
-                Signal.Input -> Unit
+                Signal.Input, Signal.Sidechain -> Unit
                 is Signal.Const -> if (!node.value.isFinite()) {
                     errors += "Constant signal value must be finite (got ${node.value})."
                 }
@@ -164,6 +178,9 @@ data class PluginGraph(
                     }
                     walk(node.input)
                 }
+                is Signal.Abs -> walk(node.input)
+                is Signal.DbToLin -> walk(node.input)
+                is Signal.LinToDb -> walk(node.input)
                 is Signal.Lowpass -> {
                     walk(node.input)
                     walk(node.cutoff)
@@ -174,6 +191,24 @@ data class PluginGraph(
                     }
                     walk(node.input)
                     walk(node.feedback)
+                }
+                is Signal.CustomNode -> {
+                    val comp = node.component
+                    if (comp.id.isBlank()) {
+                        errors += "DspComponent id must not be blank."
+                    }
+                    if (!cppIdentRegex.matches(comp.cppStructName)) {
+                        errors += "DspComponent '${comp.id}' cppStructName '${comp.cppStructName}' must be a valid C++ identifier."
+                    } else {
+                        val prevId = seenStructToId.put(comp.cppStructName, comp.id)
+                        if (prevId != null && prevId != comp.id) {
+                            errors += "DspComponent cppStructName '${comp.cppStructName}' collision between '$prevId' and '${comp.id}'."
+                        }
+                    }
+                    walk(node.audioInput)
+                    for (arg in node.signalArgs) {
+                        walk(arg)
+                    }
                 }
             }
             visiting.remove(node)

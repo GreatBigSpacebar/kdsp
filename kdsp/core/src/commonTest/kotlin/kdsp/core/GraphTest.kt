@@ -104,4 +104,31 @@ class GraphTest {
         }
         assertTrue(ex.errors.any { it.contains("finite") })
     }
+
+    @Test
+    fun buildsValidSidechainCompressorAndMathNodes() {
+        val graph = plugin(id = "com.example.comp", name = "Comp") {
+            val thresh = param("threshold", -40f..0f, default = -18f)
+            val ratio = param("ratio", 1f..20f, default = 4f)
+            val wet = input.compressor(sidechain = sidechain, thresholdDb = thresh, ratio = ratio, attack = 10.ms, release = 100.ms)
+            output(input.mix(wet.abs().dbToLin().linToDb(), amount = 0.5f))
+        }
+
+        assertEquals("com.example.comp", graph.id)
+        assertEquals(2, graph.parameters.size)
+        assertTrue(graph.output is Signal.Mix)
+    }
+
+    @Test
+    fun buildsValidBiquadAndFractionalDelayNodes() {
+        val graph = plugin(id = "com.example.biquad", name = "BiquadDelay") {
+            val cutoff = param("cutoff", 20f..20000f, default = 1000f)
+            val wet = input.biquad(BiquadType.Lowpass, cutoff = cutoff)
+                .fractionalDelay(timeMs = 15.ms, feedback = 0.2f)
+            output(wet)
+        }
+
+        assertEquals("com.example.biquad", graph.id)
+        assertTrue(graph.output is Signal.CustomNode)
+    }
 }

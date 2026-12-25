@@ -1,5 +1,6 @@
 package kdsp.codegen
 
+import kdsp.core.DspComponent
 import kdsp.core.PluginGraph
 import kdsp.core.Signal
 
@@ -20,13 +21,22 @@ object CppGenerator {
 
         var lowpassCount = 0
         var delayCount = 0
+        var usesSidechain = false
         val lowpassIndex = mutableMapOf<Signal.Lowpass, Int>()
         val delayIndex = mutableMapOf<Signal.Delay, Int>()
         val delayTimesMs = mutableListOf<Float>()
+        val customNodes = mutableListOf<Signal.CustomNode>()
+        val customIndex = mutableMapOf<Signal.CustomNode, Int>()
+        val customStructs = linkedMapOf<String, DspComponent>()
+        val customIncludes = linkedSetOf<String>()
 
         fun scan(node: Signal) {
             when (node) {
                 Signal.Input, is Signal.Const, is Signal.Param -> Unit
+                Signal.Sidechain -> usesSidechain = true
+                is Signal.Abs -> scan(node.input)
+                is Signal.DbToLin -> scan(node.input)
+                is Signal.LinToDb -> scan(node.input)
                 is Signal.Add -> {
                     scan(node.left)
                     scan(node.right)
@@ -58,15 +68,28 @@ object CppGenerator {
                         delayTimesMs += node.timeMs
                     }
                 }
+                is Signal.CustomNode -> {
+                    scan(node.audioInput)
+                    node.signalArgs.forEach(::scan)
+                    if (node !in customIndex) {
+                        customIndex[node] = customNodes.size
+                        customNodes += node
+                        customStructs.putIfAbsent(node.component.cppStructName, node.component)
+                        customIncludes.addAll(node.component.includes)
+                    }
+                }
             }
         }
         scan(validated.output)
 
         val usesLowpass = lowpassCount > 0
-        val usesDelay = delayCount > 0
+        val usesDelay = delayCount > 0 || customNodes.any { it.component.cppStructName == "KdspDelay" || it.component.cppStructName == "KdspFractionalDelay" }
+        val emitLegacyLowpass = lowpassCount > 0
+        val emitLegacyDelay = delayCount > 0
 
         fun emitExpr(signal: Signal, sampleVar: String, ch: Int): String = when (signal) {
             Signal.Input -> sampleVar
+            Signal.Sidechain -> if (ch == 0) "side_l_sample" else "side_r_sample"
             is Signal.Const -> "${signal.value}f"
             is Signal.Param -> "smooth_params[${paramIndexByKey.getValue(signal.key)}]"
             is Signal.Add -> "(${emitExpr(signal.left, sampleVar, ch)} + ${emitExpr(signal.right, sampleVar, ch)})"
@@ -79,6 +102,9 @@ object CppGenerator {
                 "($d + ($w - $d) * $m)"
             }
             is Signal.Clip -> "std::clamp(${emitExpr(signal.input, sampleVar, ch)}, ${signal.min}f, ${signal.max}f)"
+            is Signal.Abs -> "std::fabs(${emitExpr(signal.input, sampleVar, ch)})"
+            is Signal.DbToLin -> "std::pow(10.0f, (${emitExpr(signal.input, sampleVar, ch)}) / 20.0f)"
+            is Signal.LinToDb -> "20.0f * std::log10(std::max(1e-6f, ${emitExpr(signal.input, sampleVar, ch)}))"
             is Signal.Lowpass -> {
                 val idx = lowpassIndex.getValue(signal)
                 "lp_$idx.process($ch, ${emitExpr(signal.input, sampleVar, ch)}, ${emitExpr(signal.cutoff, sampleVar, ch)}, sample_rate)"
@@ -87,10 +113,23 @@ object CppGenerator {
                 val idx = delayIndex.getValue(signal)
                 "dl_$idx.process($ch, ${emitExpr(signal.input, sampleVar, ch)}, ${emitExpr(signal.feedback, sampleVar, ch)})"
             }
+            is Signal.CustomNode -> {
+                val idx = customIndex.getValue(signal)
+                val args = buildList {
+                    add(ch.toString())
+                    add(emitExpr(signal.audioInput, sampleVar, ch))
+                    signal.signalArgs.forEach { add(emitExpr(it, sampleVar, ch)) }
+                }
+                "comp_$idx.process(${args.joinToString(", ")})"
+            }
         }
 
         val primitivesBlock = buildString {
-            if (usesLowpass) {
+            for (comp in customStructs.values) {
+                appendLine(comp.emitCppStruct().trimEnd())
+                appendLine()
+            }
+            if (emitLegacyLowpass) {
                 appendLine(
                     """
                     |struct KdspLowpass {
@@ -108,7 +147,7 @@ object CppGenerator {
                     """.trimMargin()
                 )
             }
-            if (usesDelay) {
+            if (emitLegacyDelay) {
                 appendLine(
                     """
                     |struct KdspDelay {
@@ -148,15 +187,25 @@ object CppGenerator {
         val stateMembers = buildString {
             for (i in 0 until lowpassCount) appendLine("    KdspLowpass lp_$i;")
             for (i in 0 until delayCount) appendLine("    KdspDelay dl_$i{ {}, {0, 0}, ${delayTimesMs[i]}f };")
+            for ((i, node) in customNodes.withIndex()) {
+                val initArgs = node.component.emitInitArgs(node.config).trim()
+                if (initArgs.isEmpty()) {
+                    appendLine("    ${node.component.cppStructName} comp_$i;")
+                } else {
+                    appendLine("    ${node.component.cppStructName} comp_$i{ $initArgs };")
+                }
+            }
         }
 
         val prepareCalls = buildString {
             for (i in 0 until delayCount) appendLine("        dl_$i.prepare(sr);")
+            for (i in customNodes.indices) appendLine("        comp_$i.prepare(sr);")
         }
 
         val resetCalls = buildString {
             for (i in 0 until lowpassCount) appendLine("        lp_$i.reset();")
             for (i in 0 until delayCount) appendLine("        dl_$i.reset();")
+            for (i in customNodes.indices) appendLine("        comp_$i.reset();")
         }
 
         val paramDefs = validated.parameters.joinToString("\n") { p ->
@@ -164,9 +213,11 @@ object CppGenerator {
         }
 
         val paramCount = validated.parameters.size
-        val exprL = emitExpr(validated.output, "in_l[i]", 0)
-        val exprR = emitExpr(validated.output, "in_r[i]", 1)
+        val exprL = emitExpr(validated.output, "in_l_val", 0)
+        val exprR = emitExpr(validated.output, "in_r_val", 1)
         val vectorInclude = if (usesDelay) "#include <vector>\n" else ""
+        val customIncludeBlock = customIncludes.joinToString("\n") { "#include $it" }
+            .let { if (it.isEmpty()) "" else "$it\n" }
         val uiSpec = validated.ui
         val hasUi = uiSpec != null
         val uiInclude = if (hasUi) "#ifdef _WIN32\n#ifndef NOMINMAX\n#define NOMINMAX\n#endif\n#include <windows.h>\n#include <atomic>\n#endif\n" else ""
@@ -197,7 +248,7 @@ object CppGenerator {
             |#include <cstdio>
             |#include <cstdlib>
             |#include <cstring>
-            |$vectorInclude$uiInclude
+            |$vectorInclude$customIncludeBlock$uiInclude
             |namespace {
             |
             |struct KdspParamSpec {
@@ -266,15 +317,21 @@ object CppGenerator {
             |    }
             |
             |    clap_process_status process(const clap_process_t* proc) {
+            |        if (!proc || !proc->audio_outputs || proc->audio_outputs_count == 0 || !proc->audio_outputs[0].data32) {
+            |            return CLAP_PROCESS_CONTINUE;
+            |        }
             |        const uint32_t nframes = proc->frames_count;
             |        const uint32_t nev = proc->in_events ? proc->in_events->size(proc->in_events) : 0;
             |        uint32_t ev_index = 0;
             |
-            |        float* in_l = proc->audio_inputs[0].data32[0];
-            |        float* in_r = proc->audio_inputs[0].data32[1];
+            |        float* in_l = (proc->audio_inputs_count > 0 && proc->audio_inputs[0].data32) ? proc->audio_inputs[0].data32[0] : nullptr;
+            |        float* in_r = (proc->audio_inputs_count > 0 && proc->audio_inputs[0].data32 && proc->audio_inputs[0].channel_count > 1) ? proc->audio_inputs[0].data32[1] : in_l;
             |        float* out_l = proc->audio_outputs[0].data32[0];
-            |        float* out_r = proc->audio_outputs[0].data32[1];
-            |
+            |        float* out_r = (proc->audio_outputs[0].channel_count > 1) ? proc->audio_outputs[0].data32[1] : out_l;
+            |        if (!out_l) return CLAP_PROCESS_CONTINUE;
+${if (usesSidechain) """            |        float* side_l = (proc->audio_inputs_count > 1 && proc->audio_inputs[1].data32) ? proc->audio_inputs[1].data32[0] : nullptr;
+            |        float* side_r = (proc->audio_inputs_count > 1 && proc->audio_inputs[1].data32 && proc->audio_inputs[1].channel_count > 1) ? proc->audio_inputs[1].data32[1] : side_l;
+""" else ""}
             |        for (uint32_t i = 0; i < nframes; ++i) {
             |            while (ev_index < nev) {
             |                const clap_event_header_t* hdr = proc->in_events->get(proc->in_events, ev_index);
@@ -282,12 +339,17 @@ object CppGenerator {
             |                handle_event(hdr);
             |                ++ev_index;
             |            }
+            |            float in_l_val = in_l ? in_l[i] : 0.0f;
+            |            float in_r_val = in_r ? in_r[i] : in_l_val;
+${if (usesSidechain) """            |            float side_l_sample = (side_l != nullptr) ? side_l[i] : in_l_val;
+            |            float side_r_sample = (side_r != nullptr) ? side_r[i] : in_r_val;
+""" else ""}
             |            for (int p = 0; p < kParamCount; ++p) {
             |                smooth_params[p] += coeff * (params[p] - smooth_params[p]);
             |                if (std::fabs(smooth_params[p]) < 1e-20f) smooth_params[p] = 0.0f;
             |            }
             |            out_l[i] = $exprL;
-            |            out_r[i] = $exprR;
+            |            if (out_r) out_r[i] = $exprR;
             |        }
             |${if (hasUi) """        if (proc->out_events) {
             |            for (int p = 0; p < kParamCount; ++p) {
@@ -373,16 +435,23 @@ object CppGenerator {
             |
             |static const clap_plugin_state_t s_state = { state_save, state_load };
             |
-            |static uint32_t audio_ports_count(const clap_plugin_t*, bool) { return 1; }
-            |static bool audio_ports_get(const clap_plugin_t*, uint32_t index, bool, clap_audio_port_info_t* info) {
-            |    if (index != 0) return false;
+            |static uint32_t audio_ports_count(const clap_plugin_t*, bool is_input) {
+            |    return is_input ? ${if (usesSidechain) 2 else 1} : 1;
+            |}
+            |static bool audio_ports_get(const clap_plugin_t*, uint32_t index, bool is_input, clap_audio_port_info_t* info) {
+            |    if (index >= (is_input ? ${if (usesSidechain) 2 else 1}u : 1u)) return false;
             |    std::memset(info, 0, sizeof(*info));
-            |    info->id = 0;
-            |    std::strncpy(info->name, "Stereo", CLAP_NAME_SIZE - 1);
-            |    info->flags = CLAP_AUDIO_PORT_IS_MAIN;
+            |    info->id = index;
+            |    if (index == 0) {
+            |        std::strncpy(info->name, "Stereo Main", CLAP_NAME_SIZE - 1);
+            |        info->flags = CLAP_AUDIO_PORT_IS_MAIN;
+            |    } else {
+            |        std::strncpy(info->name, "Sidechain", CLAP_NAME_SIZE - 1);
+            |        info->flags = 0;
+            |    }
             |    info->channel_count = 2;
             |    info->port_type = CLAP_PORT_STEREO;
-            |    info->in_place_pair = 0;
+            |    info->in_place_pair = (index == 0) ? 0 : CLAP_INVALID_ID;
             |    return true;
             |}
             |static const clap_plugin_audio_ports_t s_audio_ports = { audio_ports_count, audio_ports_get };
@@ -395,7 +464,14 @@ object CppGenerator {
             |${if (hasUi) """
             |#ifdef _WIN32
             |static LRESULT CALLBACK kdsp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+            |    if (msg == WM_NCCREATE) {
+            |        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+            |        auto* p = static_cast<$className*>(cs->lpCreateParams);
+            |        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(p));
+            |        return TRUE;
+            |    }
             |    auto* plug = reinterpret_cast<$className*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+            |    if (!plug) return DefWindowProcW(hwnd, msg, wp, lp);
             |    switch (msg) {
             |    case WM_PAINT: {
             |        PAINTSTRUCT ps;
@@ -408,7 +484,7 @@ object CppGenerator {
             |        SetBkMode(hdc, TRANSPARENT);
             |        SetTextColor(hdc, RGB(230, 234, 240));
             |        TextOutA(hdc, 14, 12, "${validated.name}", static_cast<int>(std::strlen("${validated.name}")));
-            |        if (plug && kUiControlCount > 0) {
+            |        if (kUiControlCount > 0) {
             |            int col_w = (rc.right - 24) / kUiControlCount;
             |            for (int c = 0; c < kUiControlCount; ++c) {
             |                int pidx = kUiControls[c].param_index;
@@ -445,7 +521,7 @@ object CppGenerator {
             |        return 0;
             |    }
             |    case WM_LBUTTONDOWN: {
-            |        if (!plug || kUiControlCount <= 0) break;
+            |        if (kUiControlCount <= 0) break;
             |        int x = static_cast<short>(LOWORD(lp));
             |        int y = static_cast<short>(HIWORD(lp));
             |        RECT rc;
@@ -459,7 +535,7 @@ object CppGenerator {
             |        return 0;
             |    }
             |    case WM_MOUSEMOVE: {
-            |        if (plug && plug->drag_ctrl >= 0) {
+            |        if (plug->drag_ctrl >= 0) {
             |            int y = static_cast<short>(HIWORD(lp));
             |            int pidx = kUiControls[plug->drag_ctrl].param_index;
             |            float span = kParams[pidx].max_value - kParams[pidx].min_value;
@@ -471,7 +547,7 @@ object CppGenerator {
             |        return 0;
             |    }
             |    case WM_LBUTTONUP: {
-            |        if (plug && plug->drag_ctrl >= 0) {
+            |        if (plug->drag_ctrl >= 0) {
             |            plug->drag_ctrl = -1;
             |            ReleaseCapture();
             |        }
@@ -495,16 +571,14 @@ object CppGenerator {
             |    WNDCLASSW wc{};
             |    wc.lpfnWndProc = kdsp_wnd_proc;
             |    wc.hInstance = GetModuleHandleW(nullptr);
-            |    wc.lpszClassName = L"KdspPluginGuiClass";
+            |    wc.lpszClassName = L"${className}GuiClass";
             |    RegisterClassW(&wc);
             |    plug->hwnd = CreateWindowExW(
-            |        0, L"KdspPluginGuiClass", L"${validated.name}",
+            |        0, L"${className}GuiClass", L"${validated.name}",
             |        WS_CHILD | WS_VISIBLE, 0, 0, kUiWidth, kUiHeight,
-            |        GetDesktopWindow(), nullptr, wc.hInstance, nullptr
+            |        GetDesktopWindow(), nullptr, wc.hInstance, plug
             |    );
-            |    if (!plug->hwnd) return false;
-            |    SetWindowLongPtrW(plug->hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(plug));
-            |    return true;
+            |    return plug->hwnd != nullptr;
             |}
             |static void gui_destroy(const clap_plugin_t* p) {
             |    auto* plug = static_cast<$className*>(p->plugin_data);
