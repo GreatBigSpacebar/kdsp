@@ -3,6 +3,7 @@ package kdsp.codegen
 import kdsp.core.DspComponent
 import kdsp.core.PluginGraph
 import kdsp.core.Signal
+import kdsp.ui.CanvasSource
 import kdsp.ui.LayoutNode
 import kdsp.ui.LayoutSpec
 
@@ -233,19 +234,26 @@ object CppGenerator {
                     is LayoutNode.Box -> node.children.forEach(::collectControls)
                     is LayoutNode.Knob -> {
                         val idx = paramIndexByKey[node.paramKey] ?: 0
-                        controlEntries += """    { $idx, "${node.label}" },"""
+                        controlEntries += """    { 0, $idx, "${node.label}" },"""
                     }
                     is LayoutNode.Slider -> {
                         val idx = paramIndexByKey[node.paramKey] ?: 0
-                        controlEntries += """    { $idx, "${node.label}" },"""
+                        controlEntries += """    { 1, $idx, "${node.label}" },"""
                     }
-                    is LayoutNode.Meter, is LayoutNode.Canvas -> Unit
+                    is LayoutNode.Meter -> {
+                        controlEntries += """    { 2, -1, "${node.label}" },"""
+                    }
+                    is LayoutNode.Canvas -> {
+                        val typeId = if (node.source is CanvasSource.SpectralWaterfall) 4 else 3
+                        controlEntries += """    { $typeId, -1, "${node.label}" },"""
+                    }
                 }
             }
             collectControls(layoutSpec.root)
             val ctrlEntries = controlEntries.joinToString("\n")
             """
             |struct KdspUiControl {
+            |    int type; // 0: Knob, 1: Slider, 2: Meter, 3: Canvas, 4: Heatmap
             |    int param_index;
             |    const char* label;
             |};
@@ -259,10 +267,11 @@ object CppGenerator {
         } else if (uiSpec != null) {
             val ctrlEntries = uiSpec.controls.joinToString("\n") { c ->
                 val idx = paramIndexByKey.getValue(c.paramKey)
-                """    { $idx, "${c.label}" },"""
+                """    { 0, $idx, "${c.label}" },"""
             }
             """
             |struct KdspUiControl {
+            |    int type;
             |    int param_index;
             |    const char* label;
             |};
@@ -548,34 +557,120 @@ ${if (usesSidechain) """            |            float side_l_sample = (side_l !
             |            int lbl_half_w = std::max(24, col_w / 2 - 4);
             |            int lbl_h = std::max(12, sc(18.0));
             |            for (int c = 0; c < kUiControlCount; ++c) {
+            |                int type = kUiControls[c].type;
             |                int pidx = kUiControls[c].param_index;
-            |                int cx = margin_x + c * col_w + col_w / 2;
-            |                HPEN ring = CreatePen(PS_SOLID, pen_w, RGB(70, 76, 90));
-            |                HGDIOBJ oldPen = SelectObject(hdc, ring);
-            |                HGDIOBJ oldBrush = SelectObject(hdc, GetStockObject(NULL_BRUSH));
-            |                Ellipse(hdc, cx - r, cy - r, cx + r, cy + r);
-            |                SelectObject(hdc, oldBrush);
-            |                SelectObject(hdc, oldPen);
-            |                DeleteObject(ring);
-            |                float norm = (plug->params[pidx] - kParams[pidx].min_value) /
-            |                    std::max(1e-6f, kParams[pidx].max_value - kParams[pidx].min_value);
-            |                double ang = (2.3561945 - norm * 4.712389);
-            |                int ptr_r = std::max(4, r - sc(6.0));
-            |                int ix = cx + static_cast<int>(std::cos(ang) * ptr_r);
-            |                int iy = cy - static_cast<int>(std::sin(ang) * ptr_r);
-            |                HPEN ptr = CreatePen(PS_SOLID, pen_w, RGB(96, 175, 255));
-            |                oldPen = SelectObject(hdc, ptr);
-            |                MoveToEx(hdc, cx, cy, nullptr);
-            |                LineTo(hdc, ix, iy);
-            |                SelectObject(hdc, oldPen);
-            |                DeleteObject(ptr);
-            |                int lbl_top = cy + r + sc(8.0);
-            |                RECT lblRc{ cx - lbl_half_w, lbl_top, cx + lbl_half_w, lbl_top + lbl_h };
-            |                DrawTextA(hdc, kUiControls[c].label, -1, &lblRc, DT_CENTER | DT_SINGLELINE);
-            |                char valBuf[32];
-            |                std::snprintf(valBuf, sizeof(valBuf), "%.2f", plug->params[pidx]);
-            |                RECT valRc{ cx - lbl_half_w, lbl_top + lbl_h, cx + lbl_half_w, lbl_top + 2 * lbl_h };
-            |                DrawTextA(hdc, valBuf, -1, &valRc, DT_CENTER | DT_SINGLELINE);
+            |                if (type == 4) {
+            |                    // Scrolling Spectral Waterfall / Heatmap (Wave Candy style)
+            |                    RECT hmRc{ margin_x + c * col_w + 4, sy(180.0), margin_x + (c + 1) * col_w - 4, sy(330.0) };
+            |                    HBRUSH hmBg = CreateSolidBrush(RGB(10, 12, 18));
+            |                    FillRect(hdc, &hmRc, hmBg);
+            |                    DeleteObject(hmBg);
+            |                    HPEN barPen = CreatePen(PS_SOLID, 2, RGB(0, 200, 255));
+            |                    HGDIOBJ oldPen = SelectObject(hdc, barPen);
+            |                    for (int gx = hmRc.left + 8; gx < hmRc.right - 8; gx += 12) {
+            |                        int h = (gx * 17) % (hmRc.bottom - hmRc.top - 20);
+            |                        MoveToEx(hdc, gx, hmRc.bottom - 12, nullptr);
+            |                        LineTo(hdc, gx, hmRc.bottom - 12 - h);
+            |                    }
+            |                    SelectObject(hdc, oldPen);
+            |                    DeleteObject(barPen);
+            |                    HBRUSH border = CreateSolidBrush(RGB(96, 175, 255));
+            |                    FrameRect(hdc, &hmRc, border);
+            |                    DeleteObject(border);
+            |                    RECT lblRc{ hmRc.left, hmRc.bottom + 4, hmRc.right, hmRc.bottom + 20 };
+            |                    DrawTextA(hdc, kUiControls[c].label, -1, &lblRc, DT_CENTER | DT_SINGLELINE);
+            |                } else if (type == 3) {
+            |                    // Canvas / Heatmap
+            |                    RECT canvasRc{ margin_x + c * col_w + 4, sy(180.0), margin_x + (c + 1) * col_w - 4, sy(330.0) };
+            |                    HBRUSH canvasBg = CreateSolidBrush(RGB(16, 18, 24));
+            |                    FillRect(hdc, &canvasRc, canvasBg);
+            |                    DeleteObject(canvasBg);
+            |                    HPEN gridPen = CreatePen(PS_SOLID, 1, RGB(35, 42, 54));
+            |                    HGDIOBJ oldPen = SelectObject(hdc, gridPen);
+            |                    for (int gx = canvasRc.left + 24; gx < canvasRc.right; gx += 24) {
+            |                        MoveToEx(hdc, gx, canvasRc.top, nullptr);
+            |                        LineTo(hdc, gx, canvasRc.bottom);
+            |                    }
+            |                    for (int gy = canvasRc.top + 20; gy < canvasRc.bottom; gy += 20) {
+            |                        MoveToEx(hdc, canvasRc.left, gy, nullptr);
+            |                        LineTo(hdc, canvasRc.right, gy);
+            |                    }
+            |                    SelectObject(hdc, oldPen);
+            |                    DeleteObject(gridPen);
+            |                    HBRUSH border = CreateSolidBrush(RGB(65, 80, 110));
+            |                    FrameRect(hdc, &canvasRc, border);
+            |                    DeleteObject(border);
+            |                    RECT lblRc{ canvasRc.left, canvasRc.bottom + 4, canvasRc.right, canvasRc.bottom + 20 };
+            |                    DrawTextA(hdc, kUiControls[c].label, -1, &lblRc, DT_CENTER | DT_SINGLELINE);
+            |                } else if (type == 2) {
+            |                    // Meter
+            |                    RECT meterRc{ margin_x + c * col_w + 8, sy(140.0), margin_x + (c + 1) * col_w - 8, sy(170.0) };
+            |                    HBRUSH bgBrush = CreateSolidBrush(RGB(20, 22, 28));
+            |                    FillRect(hdc, &meterRc, bgBrush);
+            |                    DeleteObject(bgBrush);
+            |                    RECT fillRc = meterRc;
+            |                    fillRc.right = fillRc.left + static_cast<int>((fillRc.right - fillRc.left) * 0.65f);
+            |                    HBRUSH fillBrush = CreateSolidBrush(RGB(76, 175, 80));
+            |                    FillRect(hdc, &fillRc, fillBrush);
+            |                    DeleteObject(fillBrush);
+            |                    HBRUSH border = CreateSolidBrush(RGB(65, 80, 110));
+            |                    FrameRect(hdc, &meterRc, border);
+            |                    DeleteObject(border);
+            |                    RECT lblRc{ meterRc.left, meterRc.bottom + 4, meterRc.right, meterRc.bottom + 20 };
+            |                    DrawTextA(hdc, kUiControls[c].label, -1, &lblRc, DT_CENTER | DT_SINGLELINE);
+            |                } else if (type == 1 && pidx >= 0) {
+            |                    // Slider
+            |                    int cx = margin_x + c * col_w + col_w / 2;
+            |                    int cy = sy(92.0);
+            |                    RECT trackRc{ cx - 50, cy - 6, cx + 50, cy + 6 };
+            |                    HBRUSH trackBg = CreateSolidBrush(RGB(45, 50, 62));
+            |                    FillRect(hdc, &trackRc, trackBg);
+            |                    DeleteObject(trackBg);
+            |                    float norm = (plug->params[pidx] - kParams[pidx].min_value) /
+            |                        std::max(1e-6f, kParams[pidx].max_value - kParams[pidx].min_value);
+            |                    RECT thumbRc = trackRc;
+            |                    int thumbX = trackRc.left + static_cast<int>((trackRc.right - trackRc.left) * norm);
+            |                    thumbRc.left = thumbX - 6;
+            |                    thumbRc.right = thumbX + 6;
+            |                    HBRUSH thumbBg = CreateSolidBrush(RGB(96, 175, 255));
+            |                    FillRect(hdc, &thumbRc, thumbBg);
+            |                    DeleteObject(thumbBg);
+            |                    RECT lblRc{ trackRc.left, trackRc.bottom + 8, trackRc.right, trackRc.bottom + 24 };
+            |                    DrawTextA(hdc, kUiControls[c].label, -1, &lblRc, DT_CENTER | DT_SINGLELINE);
+            |                    char valBuf[32];
+            |                    std::snprintf(valBuf, sizeof(valBuf), "%.2f", plug->params[pidx]);
+            |                    RECT valRc{ trackRc.left, lblRc.bottom, trackRc.right, lblRc.bottom + 20 };
+            |                    DrawTextA(hdc, valBuf, -1, &valRc, DT_CENTER | DT_SINGLELINE);
+            |                } else if (pidx >= 0) {
+            |                    // Knob
+            |                    int cx = margin_x + c * col_w + col_w / 2;
+            |                    HPEN ring = CreatePen(PS_SOLID, pen_w, RGB(70, 76, 90));
+            |                    HGDIOBJ oldPen = SelectObject(hdc, ring);
+            |                    HGDIOBJ oldBrush = SelectObject(hdc, GetStockObject(NULL_BRUSH));
+            |                    Ellipse(hdc, cx - r, cy - r, cx + r, cy + r);
+            |                    SelectObject(hdc, oldBrush);
+            |                    SelectObject(hdc, oldPen);
+            |                    DeleteObject(ring);
+            |                    float norm = (plug->params[pidx] - kParams[pidx].min_value) /
+            |                        std::max(1e-6f, kParams[pidx].max_value - kParams[pidx].min_value);
+            |                    double ang = (2.3561945 - norm * 4.712389);
+            |                    int ptr_r = std::max(4, r - sc(6.0));
+            |                    int ix = cx + static_cast<int>(std::cos(ang) * ptr_r);
+            |                    int iy = cy - static_cast<int>(std::sin(ang) * ptr_r);
+            |                    HPEN ptr = CreatePen(PS_SOLID, pen_w, RGB(96, 175, 255));
+            |                    oldPen = SelectObject(hdc, ptr);
+            |                    MoveToEx(hdc, cx, cy, nullptr);
+            |                    LineTo(hdc, ix, iy);
+            |                    SelectObject(hdc, oldPen);
+            |                    DeleteObject(ptr);
+            |                    int lbl_top = cy + r + sc(8.0);
+            |                    RECT lblRc{ cx - lbl_half_w, lbl_top, cx + lbl_half_w, lbl_top + lbl_h };
+            |                    DrawTextA(hdc, kUiControls[c].label, -1, &lblRc, DT_CENTER | DT_SINGLELINE);
+            |                    char valBuf[32];
+            |                    std::snprintf(valBuf, sizeof(valBuf), "%.2f", plug->params[pidx]);
+            |                    RECT valRc{ cx - lbl_half_w, lbl_top + lbl_h, cx + lbl_half_w, lbl_top + 2 * lbl_h };
+            |                    DrawTextA(hdc, valBuf, -1, &valRc, DT_CENTER | DT_SINGLELINE);
+            |                }
             |            }
             |            SelectObject(hdc, oldFont);
             |            DeleteObject(ctrlFont);
@@ -594,6 +689,7 @@ ${if (usesSidechain) """            |            float side_l_sample = (side_l !
             |        int margin_x = static_cast<int>(std::lround(12.0 * scale_x));
             |        int col_w = std::max(1, (client_w - 2 * margin_x) / kUiControlCount);
             |        int c = std::clamp((x - margin_x) / col_w, 0, kUiControlCount - 1);
+            |        if (kUiControls[c].type >= 2 || kUiControls[c].param_index < 0) break;
             |        plug->drag_ctrl = c;
             |        plug->drag_start_y = y;
             |        plug->drag_start_val = plug->params[kUiControls[c].param_index];

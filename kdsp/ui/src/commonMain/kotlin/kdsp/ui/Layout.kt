@@ -32,6 +32,21 @@ fun Modifier.border(width: Int, colorHex: String): Modifier = Modifier.Combined(
 fun Modifier.fillMaxSize(): Modifier = Modifier.Combined(this, Modifier.FillMaxSize)
 
 /**
+ * Common image/pixel-buffer producer rendered by [LayoutNode.Canvas].
+ */
+sealed interface CanvasSource {
+    data class StaticBuffer(val clearColor: UInt = 0xFF1A1C22u) : CanvasSource
+    data class SpectralWaterfall(
+        val input: Signal,
+        val scrollSpeedPx: Int = 1,
+        val fftSize: Int = 256,
+        val coldColor: UInt = 0xFF0055FFu,
+        val hotColor: UInt = 0xFFFF3300u,
+        val backgroundColor: UInt = 0xFF0A0C12u,
+    ) : CanvasSource
+}
+
+/**
  * Advanced layout node hierarchy for `kdsp-ui`.
  */
 sealed interface LayoutNode {
@@ -43,7 +58,12 @@ sealed interface LayoutNode {
     data class Knob(val paramKey: String, val label: String, override val modifier: Modifier = Modifier.Identity) : LayoutNode
     data class Slider(val paramKey: String, val label: String, override val modifier: Modifier = Modifier.Identity) : LayoutNode
     data class Meter(val telemetry: String, val label: String, override val modifier: Modifier = Modifier.Identity) : LayoutNode
-    data class Canvas(override val modifier: Modifier = Modifier.Identity) : LayoutNode
+    data class Canvas(
+        val label: String = "Canvas",
+        val source: CanvasSource = CanvasSource.StaticBuffer(),
+        val refreshRateHz: Int = 60,
+        override val modifier: Modifier = Modifier.Identity,
+    ) : LayoutNode
 }
 
 /**
@@ -97,8 +117,46 @@ class LayoutBuilder {
         children += LayoutNode.Meter(telemetry = telemetry, label = label, modifier = modifier)
     }
 
-    fun canvas(modifier: Modifier = Modifier.Identity) {
-        children += LayoutNode.Canvas(modifier = modifier)
+    fun canvas(
+        label: String = "Canvas",
+        source: CanvasSource = CanvasSource.StaticBuffer(),
+        refreshRateHz: Int = 60,
+        modifier: Modifier = Modifier.Identity,
+    ) {
+        children += LayoutNode.Canvas(
+            label = label,
+            source = source,
+            refreshRateHz = refreshRateHz,
+            modifier = modifier,
+        )
+    }
+
+    /**
+     * High-level wrapper that translates an audio [input] [Signal] into a scrolling spectral
+     * waterfall [CanvasSource.SpectralWaterfall] and renders it via [canvas].
+     */
+    fun spectralWaterfall(
+        input: Signal,
+        label: String = "Spectral Heatmap",
+        scrollSpeedPx: Int = 1,
+        refreshRateHz: Int = 60,
+        coldColor: UInt = 0xFF0055FFu,
+        hotColor: UInt = 0xFFFF3300u,
+        backgroundColor: UInt = 0xFF0A0C12u,
+        modifier: Modifier = Modifier.Identity,
+    ) {
+        canvas(
+            label = label,
+            source = CanvasSource.SpectralWaterfall(
+                input = input,
+                scrollSpeedPx = scrollSpeedPx,
+                coldColor = coldColor,
+                hotColor = hotColor,
+                backgroundColor = backgroundColor,
+            ),
+            refreshRateHz = refreshRateHz,
+            modifier = modifier,
+        )
     }
 
     internal fun build(width: Int, height: Int): LayoutSpec {

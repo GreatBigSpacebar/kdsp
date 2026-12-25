@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier as ComposeModifier
 import androidx.compose.ui.unit.dp
+import kdsp.ui.CanvasSource
 import kdsp.ui.LayoutNode
 import kdsp.ui.LayoutSpec
 
@@ -85,7 +86,8 @@ private fun RenderNode(node: LayoutNode) {
         }
         is LayoutNode.Canvas -> {
             Box(modifier = ComposeModifier.fillMaxSize()) {
-                Text(text = "[Canvas / Display]", style = MaterialTheme.typography.labelSmall)
+                val suffix = if (node.source is CanvasSource.SpectralWaterfall) " [Scrolling Waterfall]" else " [Canvas / Display]"
+                Text(text = "${node.label}$suffix", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
