@@ -2,7 +2,7 @@
 
 **KDsp** is a Kotlin-to-native audio plugin framework. You define stereo audio effects in pure Kotlin, and KDsp validates the DSP graph, generates C++17 code, and compiles native **CLAP**, **VST3**, and **Standalone** binaries on 64-bit Windows—without JUCE.
 
-> **Current Version:** `0.1.0-SNAPSHOT` (Active Target Version)
+> **Current Version:** `0.2.0-SNAPSHOT` (Active Target Version)
 
 ## What KDsp Includes
 

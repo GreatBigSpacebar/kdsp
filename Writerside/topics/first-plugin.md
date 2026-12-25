@@ -7,7 +7,7 @@ kdsp create my-gain
 cd my-gain
 ```
 
-`kdsp create` generates a standalone Gradle project configured with `dev.kdsp.plugin:0.1.0-SNAPSHOT`:
+`kdsp create` generates a standalone Gradle project configured with `dev.kdsp.plugin:0.2.0-SNAPSHOT`:
 - `settings.gradle.kts` & `build.gradle.kts` (configured with `dev.kdsp.plugin`)
 - `gradlew` / `gradlew.bat`
 - `src/main/kotlin/mygain/Main.kt`

@@ -1,6 +1,6 @@
 # Inside `kdsp`
 
-This section documents the internal architecture, workspace layout, CLI responsibilities, third-party integrations, and governance model of **kdsp** *(target version `0.1.0-SNAPSHOT`)*.
+This section documents the internal architecture, workspace layout, CLI responsibilities, third-party integrations, and governance model of **kdsp** *(target version `0.2.0-SNAPSHOT`)*.
 
 ---
 
@@ -87,13 +87,13 @@ VSTbuilder/
 ├── CONTRIBUTING.md           # Sanitary Versioning & Governance Policy
 ├── ROADMAP.md                # Chronological sprints and milestone roadmap
 ├── build-logic/
-│   └── kdsp-gradle/          # Included Gradle plugin build (dev.kdsp.plugin v0.1.0-SNAPSHOT)
+│   └── kdsp-gradle/          # Included Gradle plugin build (dev.kdsp.plugin v0.2.0-SNAPSHOT)
 ├── kdsp/
 │   ├── versions.properties   # Pinned native dependency versions (clap, clap-wrapper, vst3sdk)
-│   ├── core/                 # KMP (JVM) DSL, Signal graph, validation, unit tests (0.1.0-SNAPSHOT)
-│   ├── codegen/              # KMP (JVM) C++17 & CMake generator (0.1.0-SNAPSHOT)
+│   ├── core/                 # KMP (JVM) DSL, Signal graph, validation, unit tests (0.2.0-SNAPSHOT)
+│   ├── codegen/              # KMP (JVM) C++17 & CMake generator (0.2.0-SNAPSHOT)
 │   ├── runtime/              # C++ runtime headers (kdsp_runtime.hpp)
-│   └── cli/                  # Standalone kdsp CLI + packageCli installer task (0.1.0-SNAPSHOT)
+│   └── cli/                  # Standalone kdsp CLI + packageCli installer task (0.2.0-SNAPSHOT)
 ├── examples/
 │   ├── gain/                 # Minimal stereo gain plugin (v0.1.0)
 │   └── echo/                 # Filtered echo + Win32 knob UI (v0.1.0)

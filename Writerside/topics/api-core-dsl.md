@@ -1,6 +1,6 @@
 # kdsp.core DSL & Graph
 
-`kdsp.core` (`commonMain`, target version `0.1.0-SNAPSHOT`) defines the Kotlin plugin authoring DSL, immutable `Signal` graph, parameter ID hashing engine, and validation rules.
+`kdsp.core` (`commonMain`, target version `0.2.0-SNAPSHOT`) defines the Kotlin plugin authoring DSL, immutable `Signal` graph, parameter ID hashing engine, and validation rules.
 
 ## Defining a Plugin
 

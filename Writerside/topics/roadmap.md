@@ -2,7 +2,7 @@
 
 This document summarizes the active and planned version targets for **VSTBuilder & kdsp** in alignment with our **Sanitary Versioning Policy** (see [`CONTRIBUTING.md`](https://github.com/imayprojects/VSTBuilder/blob/main/CONTRIBUTING.md) and [`ROADMAP.md`](https://github.com/imayprojects/VSTBuilder/blob/main/ROADMAP.md)).
 
-## Active Target Version: `0.1.0-SNAPSHOT` — Phase 0: Compiler Trustworthiness & Safety Net
+## Active Target Version: `0.2.0-SNAPSHOT` — Phase 0: Compiler Trustworthiness & Safety Net
 
 - **Sprint 0.1.1**: Shared-Node Double-Evaluation Fix & Local Variable Emission (`f + f` bug fix).
 - **Sprint 0.1.2**: Versioned Binary State Format (`KDSP` magic + `(id, value)` pairs) & Parameter Identity Integrity.

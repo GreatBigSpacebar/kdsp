@@ -1,6 +1,6 @@
 # kdsp.codegen C++ Generator
 
-`kdsp.codegen` (`commonMain`, target version `0.1.0-SNAPSHOT`) translates a validated `PluginGraph` into self-contained C++17 source code (`plugin.cpp`) and a CMake build definition (`CMakeLists.txt`).
+`kdsp.codegen` (`commonMain`, target version `0.2.0-SNAPSHOT`) translates a validated `PluginGraph` into self-contained C++17 source code (`plugin.cpp`) and a CMake build definition (`CMakeLists.txt`).
 
 ## `CppGenerator` API
 

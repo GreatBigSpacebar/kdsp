@@ -1,6 +1,6 @@
 # `kdsp` DSL Reference
 
-Exact syntax, signatures, types, validation rules, and versioning for the `kdsp` Kotlin DSL (`kdsp.core`, target version `0.1.0-SNAPSHOT`).
+Exact syntax, signatures, types, validation rules, and versioning for the `kdsp` Kotlin DSL (`kdsp.core`, target version `0.2.0-SNAPSHOT`).
 
 ---
 
@@ -173,5 +173,5 @@ All validation runs eagerly inside `plugin(...)` via `PluginGraph.validate()`. O
 
 | Construct / API | Status | Version | Notes |
 | --- | --- | --- | --- |
-| `kdsp.core` DSL (`plugin`, `param`, `output`, `ui`) | Active Target | `0.1.0-SNAPSHOT` | Core DSL framework |
-| `Milliseconds` (`value class` without `@JvmInline`) | Removed | `0.1.0-SNAPSHOT` | Replaced with `data class Milliseconds` for KMP JVM compatibility |
+| `kdsp.core` DSL (`plugin`, `param`, `output`, `ui`) | Active Target | `0.2.0-SNAPSHOT` | Core DSL framework |
+| `Milliseconds` (`value class` without `@JvmInline`) | Removed | `0.2.0-SNAPSHOT` | Replaced with `data class Milliseconds` for KMP JVM compatibility |

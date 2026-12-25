@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide walks through setting up the Windows C++ toolchain required by KDsp (target version `0.1.0-SNAPSHOT`).
+This guide walks through setting up the Windows C++ toolchain required by KDsp (target version `0.2.0-SNAPSHOT`).
 
 ## Prerequisites
 

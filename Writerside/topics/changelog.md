@@ -2,6 +2,12 @@
 
 All notable changes to **VSTBuilder & kdsp** *(incubating)* are documented here.
 
+## `0.2.0-SNAPSHOT` (2026-12-25)
+
+### Changed
+- Bumped `kdsp` (`core`, `codegen`, `kdsp-gradle`, `cli`) to `0.2.0-SNAPSHOT` and CLI installer to `kdsp-0.2.0-Setup.exe`.
+- Added `.agent-artifacts/kdsp-spi-spec-and-plan.md` and `.agent-artifacts/layered-dsp-authoring-spec.md` defining the three-tier authoring model (`SignalScope` → `DspComponent`/`ModuleBuilder` → `PluginBuilder`), zero-C++ `DspComponent` SPI, and `@UnsafeRawCpp` escape hatch.
+
 ## `0.1.0-SNAPSHOT` (2026-12-23)
 
 ### Added

@@ -2,7 +2,7 @@
 
 **VSTBuilder** is a Kotlin Multiplatform workspace incubating **kdsp**—a Kotlin-to-native audio plugin framework that compiles stereo DSP graphs written in Kotlin into native **CLAP**, **VST3**, and **Standalone** binaries on 64-bit Windows without JUCE.
 
-> **Status:** Active target version **`0.1.0-SNAPSHOT`**. See [ROADMAP.md](ROADMAP.md) for milestone sprints and [CONTRIBUTING.md](CONTRIBUTING.md) for governance policy.
+> **Status:** Active target version **`0.2.0-SNAPSHOT`**. See [ROADMAP.md](ROADMAP.md) for milestone sprints and [CONTRIBUTING.md](CONTRIBUTING.md) for governance policy.
 
 ## Architecture
 
@@ -34,7 +34,7 @@
 `kdsp` operates under a **Sanitary Versioning Policy** (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 
 - **`kdsp` (Toolchain: `core`, `codegen`, `kdsp-gradle`, `cli`):**
-  - Follows `0.MINOR.PATCH` while incubating (currently **`0.1.0-SNAPSHOT`**), moving to standard SemVer (`MAJOR.MINOR.PATCH`) at `1.0.0`.
+  - Follows `0.MINOR.PATCH` while incubating (currently **`0.2.0-SNAPSHOT`**), moving to standard SemVer (`MAJOR.MINOR.PATCH`) at `1.0.0`.
   - Native dependencies (`clap`, `clap-wrapper`, `vst3sdk`) are pinned in [kdsp/versions.properties](kdsp/versions.properties).
 - **`VSTBuilder` (GUI Wrapper: `desktopApp` / `shared`):**
   - Follows `0.MINOR.PATCH` while incubating (e.g., `0.1.0-alpha`), moving to SemVer (`MAJOR.MINOR.PATCH`) at `1.0.0`.

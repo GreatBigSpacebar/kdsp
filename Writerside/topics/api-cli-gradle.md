@@ -18,12 +18,12 @@ The `kdsp` CLI is a developer-facing tool built with Kotlin JVM. It delegates bu
 
 ## Gradle Plugin (`dev.kdsp.plugin`)
 
-Apply `id("dev.kdsp.plugin") version "0.1.0-SNAPSHOT"` in your plugin's `build.gradle.kts`:
+Apply `id("dev.kdsp.plugin") version "0.2.0-SNAPSHOT"` in your plugin's `build.gradle.kts`:
 
 ```kotlin
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("dev.kdsp.plugin") version "0.1.0-SNAPSHOT"
+    id("dev.kdsp.plugin") version "0.2.0-SNAPSHOT"
 }
 
 kdsp {
@@ -36,8 +36,8 @@ kdsp {
 }
 
 dependencies {
-    implementation("dev.kdsp:core:0.1.0-SNAPSHOT")
-    implementation("dev.kdsp:codegen:0.1.0-SNAPSHOT")
+    implementation("dev.kdsp:core:0.2.0-SNAPSHOT")
+    implementation("dev.kdsp:codegen:0.2.0-SNAPSHOT")
 }
 ```
 
