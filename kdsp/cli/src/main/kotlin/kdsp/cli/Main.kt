@@ -194,7 +194,7 @@ private fun runCreate(name: String) {
         """
         |plugins {
         |    kotlin("jvm") version "2.5.0"
-        |    id("dev.kdsp.plugin") version "0.1.0-SNAPSHOT"
+        |    id("dev.kdsp.plugin") version "0.2.0-SNAPSHOT"
         |}
         |
         |kdsp {
@@ -206,8 +206,8 @@ private fun runCreate(name: String) {
         |}
         |
         |dependencies {
-        |    implementation("dev.kdsp:core:0.1.0-SNAPSHOT")
-        |    implementation("dev.kdsp:codegen:0.1.0-SNAPSHOT")
+        |    implementation("dev.kdsp:core:0.2.0-SNAPSHOT")
+        |    implementation("dev.kdsp:codegen:0.2.0-SNAPSHOT")
         |}
         """.trimMargin() + "\n"
     )

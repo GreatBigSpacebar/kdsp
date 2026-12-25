@@ -44,11 +44,11 @@ tasks.register("packageCli") {
             |[Setup]
             |AppId={{dev.kdsp.cli}
             |AppName=kdsp CLI
-            |AppVersion=0.1.0
+            |AppVersion=0.2.0
             |AppPublisher=kdsp
             |DefaultDirName={localappdata}\Programs\kdsp
             |OutputDir=${out.absolutePath}
-            |OutputBaseFilename=kdsp-0.1.0-Setup
+            |OutputBaseFilename=kdsp-0.2.0-Setup
             |Compression=lzma
             |SolidCompression=yes
             |WizardStyle=modern
